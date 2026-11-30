@@ -1,7 +1,7 @@
 # Pod Clickbaiters Client Health sheet → 📝 Relationship tab saved to pod/mood/clients/<slug>/relationship.md,
 # every morning at 08:40 UTC (05:40 São Paulo), before the 09:00 UTC AI mood read (n8n) that uses those files.
 # Code lives in the private dashboards repo (pod/health-sheet/relationship.mts); this public repo only holds the schedule.
-# Silent on purpose (public log). Secrets: DASHBOARDS_TOKEN (needs push to main), GWS_CREDENTIALS (tools@, reads the sheet).
+# Silent on purpose (public log). Secrets: JOBS_APP_ID + JOBS_APP_KEY (org GitHub App "TFM Dashboards Jobs", replaces the personal DASHBOARDS_TOKEN), GWS_CREDENTIALS (tools@, reads the sheet).
 name: Pod relationship export
 on:
   schedule:
@@ -14,10 +14,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - name: Org token (GitHub App, no personal account)
+        id: app
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.JOBS_APP_ID }}
+          private-key: ${{ secrets.JOBS_APP_KEY }}
+          owner: thefeedmedia-org
+          repositories: pod-clickbaiters-dashboards,tfm-dashboard-jobs
       - uses: actions/checkout@v4
         with:
           repository: thefeedmedia-org/pod-clickbaiters-dashboards
-          token: ${{ secrets.DASHBOARDS_TOKEN }}
+          token: ${{ steps.app.outputs.token }}
           path: repo
       - uses: actions/setup-node@v4
         with:

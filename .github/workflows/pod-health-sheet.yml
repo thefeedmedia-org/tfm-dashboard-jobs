@@ -1,6 +1,6 @@
 # Client Health sheet (weekly red/yellow/green review), every day at 9am EST.
 # Code lives in the private dashboards repo (pod/health-sheet/sync.mts); this public repo only holds the schedule.
-# Silent on purpose (public log). Secrets: DASHBOARDS_TOKEN, GWS_CREDENTIALS (tools@, needs edit access to the sheet).
+# Silent on purpose (public log). Secrets: JOBS_APP_ID + JOBS_APP_KEY (org GitHub App "TFM Dashboards Jobs", replaces the personal DASHBOARDS_TOKEN), GWS_CREDENTIALS (tools@, needs edit access to the sheet).
 name: Pod health sheet
 # Started by n8n ("TFM — Health sheet 9am EST", every day 9:00 America/New_York). GitHub's own cron ran 8-12 h late
 # (Nov 23-29 runs landed 18:00-22:00 UTC), so there is no schedule here any more.
@@ -13,10 +13,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      - name: Org token (GitHub App, no personal account)
+        id: app
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.JOBS_APP_ID }}
+          private-key: ${{ secrets.JOBS_APP_KEY }}
+          owner: thefeedmedia-org
+          repositories: pod-clickbaiters-dashboards,tfm-dashboard-jobs
       - uses: actions/checkout@v4
         with:
           repository: thefeedmedia-org/pod-clickbaiters-dashboards
-          token: ${{ secrets.DASHBOARDS_TOKEN }}
+          token: ${{ steps.app.outputs.token }}
           path: repo
       - uses: actions/setup-node@v4
         with:
@@ -39,5 +47,5 @@ jobs:
       - name: Keep the schedules on
         if: always()
         env:
-          GH_TOKEN: ${{ secrets.DASHBOARDS_TOKEN }}
+          GH_TOKEN: ${{ steps.app.outputs.token }}
         run: for w in snopes-daily.yml il-enrichment-sheet.yml pod-health-sheet.yml pod-relationship-export.yml watchdog.yml; do gh workflow enable "$w" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1 || true; done

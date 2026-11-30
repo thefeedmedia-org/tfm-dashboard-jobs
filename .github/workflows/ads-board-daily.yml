@@ -1,7 +1,8 @@
 # TFM Ads Board (tfm-ads-board.pages.dev) daily refresh. Code + clients.json live in the private dashboards repo (folder winners/);
 # this public repo only holds the schedule (public repos get free Actions minutes). Every step is silent on purpose: this log is public.
 # Runs after the pod dashboards' own refreshes (02:00 / 08:00 UTC) so the KPI data it reads from them is fresh.
-# Secrets: DASHBOARDS_TOKEN, CLOUDFLARE_API_TOKEN (existing), PIPEBOARD_KEY (read-only Pipeboard key), NOTION_KEY (concept DB read).
+# Secrets: DASHBOARDS_TOKEN, CLOUDFLARE_API_TOKEN (existing), META_TOKEN (System User 'TFM Board Re' of the TFM Meta portfolio, ads_read,
+# never expires: owned by the business, not a person), NOTION_KEY (concept DB read). PIPEBOARD_KEY is only a fallback when META_TOKEN is missing.
 name: TFM Ads Board daily refresh
 on:
   schedule:
@@ -28,6 +29,7 @@ jobs:
       - name: Build and deploy
         working-directory: repo/winners
         env:
+          META_TOKEN: ${{ secrets.META_TOKEN }}
           PIPEBOARD_KEY: ${{ secrets.PIPEBOARD_KEY }}
           NOTION_KEY: ${{ secrets.NOTION_KEY }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

@@ -20,7 +20,7 @@ jobs:
         run: |
           now=$(date -u +%s); late=""
           # workflow file | max hours since its last success
-          for spec in snopes-daily.yml:30 pod-health-sheet.yml:30 pod-relationship-export.yml:30 il-enrichment-sheet.yml:180; do
+          for spec in snopes-daily.yml:30 ads-board-daily.yml:30 pod-health-sheet.yml:30 pod-relationship-export.yml:30 il-enrichment-sheet.yml:180; do
             wf=${spec%%:*}; max=${spec##*:}
             last=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$wf/runs?status=success&per_page=1" -q '.workflow_runs[0].updated_at' 2>/dev/null)
             if [ -z "$last" ]; then age=99999; else age=$(( (now - $(date -u -d "$last" +%s)) / 3600 )); fi

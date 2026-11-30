@@ -1,10 +1,10 @@
-# Pod Clickbaiters Client Health sheet (monthly red/yellow/green review), every morning after the 09:42 UTC pod.json refresh.
+# Client Health sheet (weekly red/yellow/green review), every day at 9am EST.
 # Code lives in the private dashboards repo (pod/health-sheet/sync.mts); this public repo only holds the schedule.
 # Silent on purpose (public log). Secrets: DASHBOARDS_TOKEN, GWS_CREDENTIALS (tools@, needs edit access to the sheet).
 name: Pod health sheet
+# Started by n8n ("TFM — Health sheet 9am EST", every day 9:00 America/New_York). GitHub's own cron ran 8-12 h late
+# (Nov 23-29 runs landed 18:00-22:00 UTC), so there is no schedule here any more.
 on:
-  schedule:
-    - cron: '15 10 * * *'
   workflow_dispatch:
 concurrency:
   group: pod-health-sheet

@@ -33,6 +33,8 @@ jobs:
         working-directory: repo/pod
         env:
           GWS_CREDENTIALS: ${{ secrets.GWS_CREDENTIALS }}
+          # Budget alert column: Meta through Pipeboard (read-only key, same as the weekly reports). Without it the column says "Budget check off".
+          PIPEBOARD_KEY: ${{ secrets.PIPEBOARD_KEY }}
         run: |
           set +e
           npm install -g @googleworkspace/cli@0.22.5 --no-audit --no-fund > /dev/null 2>&1

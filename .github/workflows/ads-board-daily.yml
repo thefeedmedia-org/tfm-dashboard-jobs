@@ -2,7 +2,8 @@
 # this public repo only holds the schedule (public repos get free Actions minutes). Every step is silent on purpose: this log is public.
 # Runs after the pod dashboards' own refreshes (02:00 / 08:00 UTC) so the KPI data it reads from them is fresh.
 # Secrets: JOBS_APP_ID + JOBS_APP_KEY (org GitHub App "TFM Dashboards Jobs", replaces the personal DASHBOARDS_TOKEN), CLOUDFLARE_API_TOKEN (existing), META_TOKEN (System User 'TFM Board Re' of the TFM Meta portfolio, ads_read,
-# never expires: owned by the business, not a person), NOTION_KEY (concept DB read), POUROVER_DASHBOARD_PW (The Pour Over growth dashboard, per-ad LTV:CAC and open/unsub cohorts). PIPEBOARD_KEY is only a fallback when META_TOKEN is missing.
+# never expires: owned by the business, not a person), NOTION_KEY (concept DB read), POUROVER_DASHBOARD_PW (The Pour Over growth dashboard, per-ad LTV:CAC and open/unsub cohorts),
+# GWS_CREDENTIALS (existing; reads Launch Potato's Travel Bulletin tracker), BEEHIIV_KEY_CREATOR_SPOTLIGHT + BEEHIIV_KEY_BIG_DESK_ENERGY (open rate per ad). PIPEBOARD_KEY is only a fallback when META_TOKEN is missing.
 name: TFM Ads Board daily refresh
 on:
   schedule:
@@ -41,14 +42,23 @@ jobs:
           PIPEBOARD_KEY: ${{ secrets.PIPEBOARD_KEY }}
           NOTION_KEY: ${{ secrets.NOTION_KEY }}
           POUROVER_DASHBOARD_PW: ${{ secrets.POUROVER_DASHBOARD_PW }}
+          GWS_CREDENTIALS: ${{ secrets.GWS_CREDENTIALS }}
+          BEEHIIV_KEY_CREATOR_SPOTLIGHT: ${{ secrets.BEEHIIV_KEY_CREATOR_SPOTLIGHT }}
+          BEEHIIV_KEY_BIG_DESK_ENERGY: ${{ secrets.BEEHIIV_KEY_BIG_DESK_ENERGY }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: bb7fa99c972fe59fa9bac073faabb4de
           WINNERS_CACHE: ${{ runner.temp }}/winners-cache
         run: |
           set +e
           pip install --quiet pillow > /dev/null 2>&1
+          npm install -g @googleworkspace/cli@0.22.5 --no-audit --no-fund > /dev/null 2>&1
+          umask 077
+          printf '%s' "$GWS_CREDENTIALS" > "$RUNNER_TEMP/gws.json"
+          export GOOGLE_WORKSPACE_CLI_CREDENTIALS_FILE="$RUNNER_TEMP/gws.json" GOOGLE_WORKSPACE_CLI_CONFIG_DIR="$RUNNER_TEMP/gws" KEYRING_BACKEND=file GOOGLE_WORKSPACE_CLI_KEYRING_BACKEND=file
+          unset GWS_CREDENTIALS
           ./deploy.sh > /dev/null 2>&1
           code=$?
+          rm -f "$RUNNER_TEMP/gws.json"
           echo "exit $code"
           [ "$code" = 0 ]
       - name: Keep the schedule on

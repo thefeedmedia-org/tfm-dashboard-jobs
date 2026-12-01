@@ -3,7 +3,8 @@
 # Runs after the pod dashboards' own refreshes (02:00 / 08:00 UTC) so the KPI data it reads from them is fresh.
 # Secrets: JOBS_APP_ID + JOBS_APP_KEY (org GitHub App "TFM Dashboards Jobs", replaces the personal DASHBOARDS_TOKEN), CLOUDFLARE_API_TOKEN (existing), META_TOKEN (System User 'TFM Board Re' of the TFM Meta portfolio, ads_read,
 # never expires: owned by the business, not a person), NOTION_KEY (concept DB read), POUROVER_DASHBOARD_PW (The Pour Over growth dashboard, per-ad LTV:CAC and open/unsub cohorts),
-# GWS_CREDENTIALS (existing; reads Launch Potato's Travel Bulletin tracker), BEEHIIV_KEY_CREATOR_SPOTLIGHT + BEEHIIV_KEY_BIG_DESK_ENERGY (open rate per ad). PIPEBOARD_KEY is only a fallback when META_TOKEN is missing.
+# GWS_CREDENTIALS (existing; reads Launch Potato's Travel Bulletin tracker), BEEHIIV_KEY_CREATOR_SPOTLIGHT + BEEHIIV_KEY_BIG_DESK_ENERGY (open rate per ad),
+# SLACK_BOT_TOKEN (TFM 'N8N' Slack app bot token, read-only scopes: Seth's Flyover UTM CSV from #thefeed-theflyover). PIPEBOARD_KEY is only a fallback when META_TOKEN is missing.
 name: TFM Ads Board daily refresh
 on:
   schedule:
@@ -45,6 +46,7 @@ jobs:
           GWS_CREDENTIALS: ${{ secrets.GWS_CREDENTIALS }}
           BEEHIIV_KEY_CREATOR_SPOTLIGHT: ${{ secrets.BEEHIIV_KEY_CREATOR_SPOTLIGHT }}
           BEEHIIV_KEY_BIG_DESK_ENERGY: ${{ secrets.BEEHIIV_KEY_BIG_DESK_ENERGY }}
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: bb7fa99c972fe59fa9bac073faabb4de
           WINNERS_CACHE: ${{ runner.temp }}/winners-cache

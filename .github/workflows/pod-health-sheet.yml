@@ -44,6 +44,15 @@ jobs:
           node --experimental-strip-types health-sheet/sync.mts > /dev/null 2>&1
           code=$?
           rm -f "$RUNNER_TEMP/gws.json"
+          # Snapshot of the plan cells (Challenge, Plan due, Actions, Lead, With): the n8n AI read drafts tomorrow's plan from it.
+          if [ $code -eq 0 ] && [ -n "$(git status --porcelain health-sheet/plans.json)" ]; then
+            git config user.name "tfm-dashboard-jobs"
+            git config user.email "tfm-dashboard-jobs@users.noreply.github.com"
+            git add health-sheet/plans.json
+            git commit -q -m "Client Health: plan snapshot $(date -u +%F)"
+            git pull -q --rebase origin main && git push -q origin HEAD:main
+            code=$?
+          fi
           echo "exit $code"
           exit $code
       - name: Keep the schedules on

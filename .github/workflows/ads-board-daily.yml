@@ -1,4 +1,5 @@
-# TFM Ads Board (tfm-ads-board.pages.dev) daily refresh. Code + clients.json live in the private dashboards repo (folder winners/);
+# TFM Ads Board (tfm-ads-board.pages.dev) daily refresh. Code + clients.json live in thefeedmedia-org/feed-pulse, folder ads-board/ (moved from
+# pod-clickbaiters-dashboards/winners/ on Dec 10 2026); the pod clients' KPI it reads still lives in pod-clickbaiters-dashboards (POD_REPO).
 # this public repo only holds the schedule (public repos get free Actions minutes). Every step is silent on purpose: this log is public.
 # Runs after the pod dashboards' own refreshes (02:00 / 08:00 UTC) so the KPI data it reads from them is fresh.
 # Secrets: JOBS_APP_ID + JOBS_APP_KEY (org GitHub App "TFM Dashboards Jobs", replaces the personal DASHBOARDS_TOKEN), CLOUDFLARE_API_TOKEN (existing), META_TOKEN (System User 'TFM Board Re' of the TFM Meta portfolio, ads_read,
@@ -24,12 +25,17 @@ jobs:
           app-id: ${{ secrets.JOBS_APP_ID }}
           private-key: ${{ secrets.JOBS_APP_KEY }}
           owner: thefeedmedia-org
-          repositories: pod-clickbaiters-dashboards,tfm-dashboard-jobs
+          repositories: feed-pulse,pod-clickbaiters-dashboards,tfm-dashboard-jobs
+      - uses: actions/checkout@v4
+        with:
+          repository: thefeedmedia-org/feed-pulse
+          token: ${{ steps.app.outputs.token }}
+          path: feed-pulse
       - uses: actions/checkout@v4
         with:
           repository: thefeedmedia-org/pod-clickbaiters-dashboards
           token: ${{ steps.app.outputs.token }}
-          path: repo
+          path: pod
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -37,7 +43,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Build and deploy
-        working-directory: repo/winners
+        working-directory: feed-pulse/ads-board
         env:
           META_TOKEN: ${{ secrets.META_TOKEN }}
           PIPEBOARD_KEY: ${{ secrets.PIPEBOARD_KEY }}
@@ -50,6 +56,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: bb7fa99c972fe59fa9bac073faabb4de
           WINNERS_CACHE: ${{ runner.temp }}/winners-cache
+          POD_REPO: ${{ github.workspace }}/pod
         run: |
           set +e
           pip install --quiet pillow > /dev/null 2>&1

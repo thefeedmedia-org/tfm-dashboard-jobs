@@ -1,0 +1,82 @@
+# Co Founders sales (cash collected) in the cloud, so it no longer needs Lays' Mac (Dec 26 2026). Reads the client's payments sheet and saves
+# hashes, dates and amounts only (cofounders/data/cash.json in the private dashboards repo); the dashboard's 02:00 / 08:00 UTC refresh turns
+# them into Bought and revenue, and the ads board into winners. GitHub starts scheduled jobs hours late, so two starts cover each refresh.
+# Silent on purpose (public log). Secrets: JOBS_APP_ID + JOBS_APP_KEY, GWS_CREDENTIALS, SLACK_WEBHOOK_URL (failures only).
+name: Co Founders sales
+on:
+  schedule:
+    - cron: '0 20 * * *'
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+  push:
+    branches: [cofounders-sales-cloud]
+concurrency:
+  group: cofounders-sales
+jobs:
+  sales:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Org token (GitHub App, no personal account)
+        id: app
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.JOBS_APP_ID }}
+          private-key: ${{ secrets.JOBS_APP_KEY }}
+          owner: thefeedmedia-org
+          repositories: pod-clickbaiters-dashboards,tfm-dashboard-jobs
+      - uses: actions/checkout@v4
+        with:
+          repository: thefeedmedia-org/pod-clickbaiters-dashboards
+          token: ${{ steps.app.outputs.token }}
+          path: repo
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Read the payments
+        working-directory: repo
+        env:
+          GWS_CREDENTIALS: ${{ secrets.GWS_CREDENTIALS }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          DRY_RUN: ${{ github.event_name == 'push' }}
+        run: |
+          set +e
+          npm install -g @googleworkspace/cli@0.22.5 --no-audit --no-fund > /dev/null 2>&1
+          umask 077
+          printf '%s' "$GWS_CREDENTIALS" > "$RUNNER_TEMP/gws.json"
+          export GOOGLE_WORKSPACE_CLI_CREDENTIALS_FILE="$RUNNER_TEMP/gws.json" GOOGLE_WORKSPACE_CLI_CONFIG_DIR="$RUNNER_TEMP/gws" KEYRING_BACKEND=file GOOGLE_WORKSPACE_CLI_KEYRING_BACKEND=file
+          unset GWS_CREDENTIALS
+          F=cofounders/data/cash.json
+          cp "$F" "$RUNNER_TEMP/before.json"
+          python3 cofounders/scripts/pull_cash.py > /dev/null 2>&1; code=$?
+          rm -f "$RUNNER_TEMP/gws.json"
+          # a half-read sheet must never erase sales: buyers may only grow (a couple of corrections are fine)
+          if [ "$code" = 0 ]; then
+            python3 -c "import json,sys; a,b=(len(json.load(open(p))['e']) for p in sys.argv[1:]); sys.exit(0 if b and b >= a-3 else 9)" "$RUNNER_TEMP/before.json" "$F" 2>/dev/null; code=$?
+          fi
+          if [ "$code" = 0 ] && [ "$DRY_RUN" != true ]; then
+            git config user.name "TFM dashboards bot"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add "$F"
+            if ! git diff --cached --quiet; then
+              git commit -q -m "Cofounders: cash collected from the master sheet $(date -u +%F)" > /dev/null 2>&1
+              code=1
+              for i in 1 2 3; do
+                git pull -q --rebase origin main > /dev/null 2>&1 && git push -q origin HEAD:main > /dev/null 2>&1 && { code=0; break; }
+                git rebase --abort > /dev/null 2>&1; sleep 5
+              done
+            fi
+          fi
+          echo "exit $code"
+          if [ "$code" != 0 ]; then
+            curl -s -X POST -H 'Content-Type: application/json' --data '{"text":":warning: Cofounders dashboard: the cloud job could not refresh the sales, so Bought and revenue keep the last payments read. Most likely the Google login in GWS_CREDENTIALS expired."}' "$SLACK_WEBHOOK_URL" > /dev/null
+          fi
+          [ "$code" = 0 ]
+      - name: Keep the schedule on
+        if: always()
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: gh workflow enable cofounders-sales.yml -R "$GITHUB_REPOSITORY" > /dev/null 2>&1 || true

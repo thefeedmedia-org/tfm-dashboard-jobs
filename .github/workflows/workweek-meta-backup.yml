@@ -1,0 +1,75 @@
+# Workweek backup (Lays, Dec 27 2026): the daily numbers come from a client login on a Mac. When a day is still missing at 21:00 São Paulo of the next
+# day, this job reads it from Meta, redeploys the dashboard and commits, so the ads board has it too. Nothing missing = nothing changes.
+# Silent on purpose (public log). Secrets: JOBS_APP_ID + JOBS_APP_KEY, META_TOKEN (ads_read), CLOUDFLARE_API_TOKEN, SLACK_WEBHOOK_URL.
+name: Workweek backup
+on:
+  schedule:
+    - cron: '30 0 * * *'
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+  push:
+    branches: [workweek-meta-backup]
+concurrency:
+  group: workweek-meta-backup
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Org token (GitHub App, no personal account)
+        id: app
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.JOBS_APP_ID }}
+          private-key: ${{ secrets.JOBS_APP_KEY }}
+          owner: thefeedmedia-org
+          repositories: pod-clickbaiters-dashboards,tfm-dashboard-jobs
+      - uses: actions/checkout@v4
+        with:
+          repository: thefeedmedia-org/pod-clickbaiters-dashboards
+          token: ${{ steps.app.outputs.token }}
+          ref: ${{ github.event_name == 'push' && 'workweek-last-day' || 'main' }}
+          fetch-depth: 0
+          path: repo
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fill the missing days
+        working-directory: repo/workweek
+        env:
+          META_TOKEN: ${{ secrets.META_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: bb7fa99c972fe59fa9bac073faabb4de
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          TEST_ONLY: ${{ github.event_name == 'push' }}
+        run: |
+          set +e
+          say() { curl -s -X POST -H 'Content-Type: application/json' --data "$(jq -n --arg t "$1" '{text:$t}')" "$SLACK_WEBHOOK_URL" > /dev/null; }
+          if [ "$TEST_ONLY" = true ]; then
+            # branch test: read two days from Meta and build the page; no commit, no deploy
+            python3 scripts/pull_meta_fill.py --test 2026-12-25 2026-12-26 > "$RUNNER_TEMP/t" 2>/dev/null; code=$?
+            [ "$(wc -l < "$RUNNER_TEMP/t")" = 2 ] || code=8
+            (cd app && npm ci --no-audit --no-fund && npx tsc --noEmit -p tsconfig.app.json && npx vite build) > /dev/null 2>&1 || code=9
+            echo "test exit $code"; exit $code
+          fi
+          python3 scripts/pull_meta_fill.py > /dev/null 2>&1; code=$?
+          if [ "$code" = 0 ] && [ -n "$(git status --porcelain -- data/meta_fill.json)" ]; then
+            git config user.name "TFM dashboards bot"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            days=$(python3 -c "import json;print(', '.join(json.load(open('data/meta_fill.json'))['days']))")
+            { (cd app && npm ci --no-audit --no-fund) && ./deploy.sh; } > /dev/null 2>&1; code=$?
+            git fetch -q origin main > /dev/null 2>&1
+            [ "$code" = 0 ] && ! git diff --quiet origin/main -- data/meta_fill.json && code=7
+            [ "$code" = 0 ] && [ -n "$days" ] && say ":warning: Workweek dashboard: Hex did not deliver $days, so those days come from Meta for now (subs read about 8% high). Hex replaces them when it is back."
+          fi
+          echo "exit $code"
+          [ "$code" = 0 ] || say ":warning: Workweek dashboard: the cloud backup (Meta) failed, exit $code. If Hex is late too, the last days are missing."
+          [ "$code" = 0 ]
+      - name: Keep the schedule on
+        if: always()
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: gh workflow enable workweek-meta-backup.yml -R "$GITHUB_REPOSITORY" > /dev/null 2>&1 || true

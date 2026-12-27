@@ -1,0 +1,65 @@
+# The AI Report backup (Lays, Dec 27 2026): the dashboard refreshes on a Mac at 02:00 and 08:00 UTC. When the last refresh is 12+ hours old, this job
+# refreshes TFM's spend and sign-ups in the cloud. Silent on purpose (public log).
+# Secrets: JOBS_APP_ID + JOBS_APP_KEY, BEEHIIV_KEY_TAR, PIPEBOARD_KEY, CLOUDFLARE_API_TOKEN, SLACK_WEBHOOK_URL.
+name: The AI Report backup
+on:
+  schedule:
+    - cron: '0 5 * * *'
+    - cron: '0 11 * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        type: boolean
+        default: false
+concurrency:
+  group: tar-cloud-backup
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Org token (GitHub App, no personal account)
+        id: app
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.JOBS_APP_ID }}
+          private-key: ${{ secrets.JOBS_APP_KEY }}
+          owner: thefeedmedia-org
+          repositories: pod-clickbaiters-dashboards,tfm-dashboard-jobs
+      - uses: actions/checkout@v4
+        with:
+          repository: thefeedmedia-org/pod-clickbaiters-dashboards
+          token: ${{ steps.app.outputs.token }}
+          fetch-depth: 0
+          path: repo
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Refresh when the Mac did not
+        working-directory: repo/the-ai-report
+        env:
+          BEEHIIV_KEY: ${{ secrets.BEEHIIV_KEY_TAR }}
+          PIPEBOARD_KEY: ${{ secrets.PIPEBOARD_KEY }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: bb7fa99c972fe59fa9bac073faabb4de
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          FORCE: ${{ inputs.force && '1' || '0' }}
+        run: |
+          set +e
+          git config user.name "TFM dashboards bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          bash scripts/cloud-daily.sh > /dev/null 2>&1; code=$?
+          echo "exit $code"
+          [ "$code" = 3 ] && exit 0
+          if [ "$code" = 0 ]; then t=":white_check_mark: TAR dashboard: refreshed in the cloud because the Mac did not run. TFM is current; Boletin spend waits for the Looker pull on the Mac."
+          else t=":warning: TAR dashboard: the Mac did not run and the cloud backup failed, exit $code."; fi
+          curl -s -X POST -H 'Content-Type: application/json' --data "$(jq -n --arg t "$t" '{text:$t}')" "$SLACK_WEBHOOK_URL" > /dev/null
+          [ "$code" = 0 ]
+      - name: Keep the schedule on
+        if: always()
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: gh workflow enable tar-cloud-backup.yml -R "$GITHUB_REPOSITORY" > /dev/null 2>&1 || true
